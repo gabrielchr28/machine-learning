@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IA Detector - Teachable Machine</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .glass { background: rgba(255, 255, 255, 0.1); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.2); }
+        .webcam-container { position: relative; width: 100%; max-width: 500px; margin: 0 auto; border-radius: 1rem; overflow: hidden; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1); }
+        canvas { width: 100% !important; height: auto !important; transform: scaleX(-1); }
+        .prediction-bar { transition: width 0.3s ease; }
+    </style>
+</head>
+<body class="bg-slate-900 text-white min-h-screen">
+
+    <!-- Header -->
+    <header class="container mx-auto px-6 py-8 flex justify-between items-center">
+        <div class="flex items-center space-x-2">
+            <div class="w-8 h-8 bg-indigo-500 rounded-lg flex items-center justify-center font-bold">IA</div>
+            <span class="text-xl font-bold tracking-tight">VisionDetect</span>
+        </div>
+        <nav class="hidden md:flex space-x-8 text-sm font-medium text-slate-400">
+            <a href="#" class="hover:text-white transition">Início</a>
+            <a href="#" class="hover:text-white transition">Como Funciona</a>
+            <a href="#" class="hover:text-white transition">Tecnologia</a>
+        </nav>
+        <button onclick="scrollToApp()" class="bg-indigo-600 hover:bg-indigo-700 px-5 py-2 rounded-full text-sm font-semibold transition">Começar Agora</button>
+    </header>
+
+    <!-- Hero Section -->
+    <main class="container mx-auto px-6 pt-12 pb-24 text-center">
+        <h1 class="text-4xl md:text-6xl font-extrabold mb-6 bg-gradient-to-r from-indigo-400 to-cyan-400 bg-clip-text text-transparent">
+            Reconhecimento de Imagem <br>em Tempo Real
+        </h1>
+        <p class="text-slate-400 text-lg md:text-xl max-w-2xl mx-auto mb-12">
+            Utilize o poder do Machine Learning diretamente no seu navegador. Nosso modelo processa sua câmera localmente, garantindo privacidade e velocidade.
+        </p>
+
+        <!-- App Container -->
+        <div id="app-section" class="max-w-4xl mx-auto bg-slate-800/50 rounded-3xl p-8 border border-slate-700 shadow-2xl">
+            <div id="setup-view" class="py-12">
+                <div class="mb-8 flex justify-center">
+                    <div class="p-4 bg-indigo-500/20 rounded-full">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-12 w-12 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                        </svg>
+                    </div>
+                </div>
+                <h3 class="text-2xl font-bold mb-4">Pronto para testar?</h3>
+                <p class="text-slate-400 mb-8">Precisamos de acesso à sua webcam para realizar as predições.</p>
+                <button onclick="init()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-8 py-4 rounded-xl font-bold text-lg transition-all transform hover:scale-105">
+                    Ativar Câmera
+                </button>
+            </div>
+
+            <!-- Loader -->
+            <div id="loading-view" class="hidden py-12">
+                <div class="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-indigo-500 mx-auto mb-4"></div>
+                <p class="text-slate-400">Carregando modelo neural...</p>
+            </div>
+
+            <!-- Dashboard -->
+            <div id="main-view" class="hidden grid md:grid-cols-2 gap-8 items-start">
+                <div class="webcam-container" id="webcam-container"></div>
+                <div class="text-left space-y-6">
+                    <h4 class="text-xl font-bold border-b border-slate-700 pb-2">Resultados da Análise</h4>
+                    <div id="label-container" class="space-y-4">
+                        <!-- Labels will be injected here -->
+                    </div>
+                    <div class="bg-slate-900/50 p-4 rounded-xl border border-slate-700">
+                        <p class="text-xs text-slate-500 uppercase font-bold mb-2">Status do Sistema</p>
+                        <div class="flex items-center text-green-400 text-sm">
+                            <span class="w-2 h-2 bg-green-400 rounded-full mr-2 animate-pulse"></span>
+                            Processando em tempo real
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-slate-800 py-12">
+        <div class="container mx-auto px-6 text-center text-slate-500 text-sm">
+            <p>© 2024 VisionDetect. Powered by Teachable Machine & TensorFlow.js</p>
+        </div>
+    </footer>
+
+    <script type="text/javascript">
+        // Link do seu modelo
+        const URL = "https://teachablemachine.withgoogle.com/models/9x-h5FAJ5/";
+
+        let model, webcam, labelContainer, maxPredictions;
+
+        function scrollToApp() {
+            document.getElementById('app-section').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        async function init() {
+            document.getElementById('setup-view').classList.add('hidden');
+            document.getElementById('loading-view').classList.remove('hidden');
+
+            const modelURL = URL + "model.json";
+            const metadataURL = URL + "metadata.json";
+
+            try {
+                // Carregar o modelo
+                model = await tmImage.load(modelURL, metadataURL);
+                maxPredictions = model.getTotalClasses();
+
+                // Configurar webcam
+                const flip = true; 
+                webcam = new tmImage.Webcam(400, 400, flip); 
+                await webcam.setup(); 
+                await webcam.play();
+                window.requestAnimationFrame(loop);
+
+                // UI setup
+                document.getElementById('loading-view').classList.add('hidden');
+                document.getElementById('main-view').classList.remove('hidden');
+                document.getElementById("webcam-container").appendChild(webcam.canvas);
+                
+                labelContainer = document.getElementById("label-container");
+                labelContainer.innerHTML = ""; // Limpar container antes de popular
+
+                for (let i = 0; i < maxPredictions; i++) {
+                    const div = document.createElement("div");
+                    div.className = "prediction-item";
+                    div.innerHTML = `
+                        <div class="flex justify-between mb-1">
+                            <span class="text-sm font-medium text-slate-300 class-name">Classe</span>
+                            <span class="text-sm font-bold text-indigo-400 class-percent">0%</span>
+                        </div>
+                        <div class="w-full bg-slate-700 rounded-full h-2">
+                            <div class="bg-indigo-500 h-2 rounded-full prediction-bar" style="width: 0%"></div>
+                        </div>
+                    `;
+                    labelContainer.appendChild(div);
+                }
+            } catch (e) {
+                console.error(e);
+                alert("Erro ao acessar câmera ou carregar modelo. Certifique-se de estar usando HTTPS.");
+            }
+        }
+
+        async function loop() {
+            webcam.update(); 
+            await predict();
+            window.requestAnimationFrame(loop);
+        }
+
+        async function predict() {
+            const prediction = await model.predict(webcam.canvas);
+            const items = labelContainer.querySelectorAll('.prediction-item');
+            
+            for (let i = 0; i < maxPredictions; i++) {
+                const classElement = items[i];
+                if (!classElement) continue;
+
+                const percentage = (prediction[i].probability * 100).toFixed(0);
+                
+                classElement.querySelector('.class-name').innerText = prediction[i].className;
+                classElement.querySelector('.class-percent').innerText = percentage + "%";
+                
+                const bar = classElement.querySelector('.prediction-bar');
+                bar.style.width = percentage + "%";
+                
+                // Destacar a classe dominante
+                if (prediction[i].probability > 0.8) {
+                    bar.classList.remove('bg-indigo-500');
+                    bar.classList.add('bg-cyan-400');
+                } else {
+                    bar.classList.add('bg-indigo-500');
+                    bar.classList.remove('bg-cyan-400');
+                }
+            }
+        }
+    </script>
+</body>
+</html>
